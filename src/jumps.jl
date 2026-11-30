@@ -268,6 +268,20 @@ get_net_stoch(c::ConstantRateJump) = get_net_stoch(c.affect!)
 get_net_stoch(a::StoichiometricAffect) = a.net_stoch
 get_net_stoch(_) = nothing
 
+function get_net_stochs(maj, crjs)
+    crj_net_stochs = [get_net_stoch(crj) for crj in crjs]
+    missing_net_stoch = findall(isnothing, crj_net_stochs)
+    isempty(missing_net_stoch) || error("ConstantRateJumps $missing_net_stoch have no \
+        net_stoch. Construct them with ConstantRateJump(rate; net_stoch).")
+    jump_net_stochs = (maj === nothing ? () : maj.net_stoch, crj_net_stochs)
+    change_type = reduce(promote_type,
+        (typeof(change) for net_stochs in jump_net_stochs for net_stoch in net_stochs
+         for (_, change) in net_stoch);
+        init = Int)
+    [Pair{Int, change_type}[spec => change for (spec, change) in net_stoch]
+     for net_stochs in jump_net_stochs for net_stoch in net_stochs]
+end
+
 get_ratedeps(c::ConstantRateJump) = c.ratedeps
 
 function hasdependencies(c::ConstantRateJump)

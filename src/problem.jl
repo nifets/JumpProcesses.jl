@@ -468,50 +468,6 @@ function JumpProblem(prob, aggregator::AbstractAggregatorAlgorithm, jumps::JumpS
         jump_cbs, crjs, cvrjs, jumps.regular_jump, maj, solkwargs)
 end
 
-# Special dispatch for PureLeaping aggregator - bypasses all aggregation
-function JumpProblem(prob, aggregator::PureLeaping, jumps::JumpSet;
-        save_positions = prob isa SciMLBase.AbstractDiscreteProblem ?
-                         (false, true) : (true, true),
-        spatial_system = nothing, hopping_constants = nothing,
-        callback = nothing, tstops = nothing, kwargs...)
-    if haskey(kwargs, :rng)
-        throw(ArgumentError("`rng` is no longer a keyword argument for `JumpProblem`. Pass `rng` to `solve` or `init` instead, e.g. `solve(jprob, SSAStepper(); rng = my_rng)`."))
-    end
-    if haskey(kwargs, :scale_rates)
-        throw(ArgumentError("`scale_rates` is no longer a keyword argument for `JumpProblem`. Set `scale_rates` on the `MassActionJump` directly instead."))
-    end
-    if haskey(kwargs, :useiszero)
-        throw(ArgumentError("`useiszero` is no longer a keyword argument for `JumpProblem`. Set `useiszero` on the `MassActionJump` directly instead."))
-    end
-    haskey(kwargs, :alias_jump) && throw(ArgumentError(ALIAS_JUMP_REMOVED_MSG))
-    check_no_wrapped_callbacks(prob)
-
-    # Validate no spatial systems (not currently supported)
-    (spatial_system !== nothing || hopping_constants !== nothing) &&
-        error("PureLeaping does not currently support spatial problems.")
-
-    # keep the original MAJ (including {Nothing} parameterized MAJs);
-    # fill_scaled_rates! in the tau-leaping solver handles rate setup
-    maj = jumps.massaction_jump
-
-    # For PureLeaping, all jumps are handled by the tau-leaping solver
-    # No discrete jump aggregation or variable rate callbacks are created
-    disc_agg = nothing
-    jump_cbs = CallbackSet()
-
-    # Store all jump types for access by tau-leaping solver
-    crjs = jumps.constant_jumps
-    vrjs = jumps.variable_jumps
-
-    iip = isinplace_jump(prob, jumps.regular_jump)
-    solkwargs = tstops === nothing ? make_kwarg(; callback) : make_kwarg(; callback, tstops)
-
-    JumpProblem{iip, typeof(prob), typeof(aggregator), typeof(jump_cbs),
-        typeof(disc_agg), typeof(crjs), typeof(vrjs), typeof(jumps.regular_jump),
-        typeof(maj), typeof(solkwargs)}(prob, aggregator, disc_agg,
-        jump_cbs, crjs, vrjs, jumps.regular_jump, maj, solkwargs)
-end
-
 aggregator(jp::JumpProblem{iip, P, A}) where {iip, P, A} = A
 
 @inline function extend_tstops!(tstops, jp::JumpProblem)

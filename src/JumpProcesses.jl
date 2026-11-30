@@ -118,40 +118,6 @@ include("aggregators/aggregated_api.jl")
 include("variable_rate.jl")
 export VariableRateAggregator, VR_FRM, VR_Direct, VR_DirectFW
 
-"""
-    PureLeaping()
-
-Request that all jumps in a [`JumpProblem`](@ref) are handled by the leaping algorithm
-passed to `solve`, instead of being converted into callback-based SSA aggregators during
-problem construction.
-
-## Returns
-
-  - A stateless aggregator marker for `JumpProblem(prob, PureLeaping(), jumps; kwargs...)`.
-
-## Notes
-
-  - `PureLeaping` is currently intended for tau-leaping algorithms such as
-    [`SimpleTauLeaping`](@ref) and [`SimpleExplicitTauLeaping`](@ref).
-  - Spatial jump problems are not supported by the `PureLeaping` construction path.
-
-## Examples
-
-```julia
-using JumpProcesses, DiffEqBase
-
-rate!(out, u, p, t) = (out[1] = 0.2 * u[1])
-affect!(du, u, p, t, counts, mark) = (du[1] = -counts[1])
-rj = RegularJump(rate!, affect!, 1)
-
-prob = DiscreteProblem([10], (0.0, 1.0))
-jprob = JumpProblem(prob, PureLeaping(), rj)
-sol = solve(jprob, SimpleTauLeaping(); dt = 0.1)
-```
-"""
-struct PureLeaping <: AbstractAggregatorAlgorithm end
-export PureLeaping
-
 # core problem and timestepping
 include("jump_dependencies.jl")
 export JumpDependencies
@@ -175,7 +141,9 @@ export CallbackSet, ContinuousCallback, DiscreteCallback, DiscreteFunction,
 include("SSA_stepper.jl")
 export SSAStepper
 
-# leaping: 
+# leaping:
+include("pure_leaping.jl")
+export PureLeaping
 include("simple_regular_solve.jl")
 export SimpleTauLeaping, SimpleExplicitTauLeaping, SimpleImplicitTauLeaping,
        SimpleTrapezoidalLeaping, SimpleAdaptiveTauLeaping, EnsembleGPUKernel

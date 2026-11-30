@@ -74,8 +74,10 @@ function SciMLBase.__solve(ensembleprob::SciMLBase.AbstractEnsembleProblem,
     jump_prob = ensembleprob.prob
 
     # Validate that this is a PureLeaping JumpProblem
-    JumpProcesses.validate_pure_leaping_inputs(jump_prob, alg) ||
-        error("SimpleTauLeaping can only be used with PureLeaping JumpProblems with only non-RegularJumps.")
+    (JumpProcesses.validate_pure_leaping_inputs(jump_prob, alg) &&
+     jump_prob.regular_jump !== nothing) ||
+        error("EnsembleGPUKernel with SimpleTauLeaping can only be used with PureLeaping \
+        JumpProblems with only a RegularJump.")
     prob = jump_prob.prob
 
     probs = [remake(jump_prob) for _ in 1:trajectories]

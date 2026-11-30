@@ -132,9 +132,7 @@ end
     # including when the population input is integer-valued.
     maj = MassActionJump([[1 => 1]], [[1 => -1]]; param_idxs = 1)
     p = [0.4]
-    rates = zeros(1)
-    JumpProcesses.fill_scaled_rates!(rates, maj, p)
-    rate = JumpProcesses.massaction_rate(maj, rates, 1)
+    rate = JumpProcesses.LeapingRates(maj, (), [100], p, 0.0)
     nu = reshape([-1.0], 1, 1)
     for (alg, expected) in (
         (SimpleImplicitTauLeaping(), 100 / 1.2),
@@ -151,9 +149,7 @@ end
     maj = MassActionJump([[1 => 1], [2 => 1], [1 => 3]],
         [[1 => -1], [2 => -1], [1 => -3]]; param_idxs = [1, 2, 3])
     p = [0.4, 0.1, 0.006]
-    rates = zeros(3)
-    JumpProcesses.fill_scaled_rates!(rates, maj, p)
-    rate = JumpProcesses.massaction_rate(maj, rates, 3)
+    rate = JumpProcesses.LeapingRates(maj, (), [10, 20], p, 0.0)
     nu = [-1.0 0.0 -3.0; 0.0 -1.0 0.0]
     jac = JumpProcesses.compute_drift_jacobian([10, 20], rate, nu, 3, 2, p, 0.0)
     @test jac ≈ [-0.4 - 3 * 0.001 * (3 * 10^2 - 6 * 10 + 2) 0.0; 0.0 -0.1]

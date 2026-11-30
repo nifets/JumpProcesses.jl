@@ -264,12 +264,13 @@ function validate_pure_leaping_inputs(jump_prob::JumpProblem, alg)
         JumpProblem, i.e. call JumpProblem(::DiscreteProblem, PureLeaping(),...). \
         Passing $(jump_prob.aggregator) is deprecated and will be removed in the next breaking release."
     end
+    has_jumps = !isempty(jump_prob.constant_jumps) ||
+                get_num_majumps(jump_prob.massaction_jump) > 0
     isempty(jump_prob.jump_callback.continuous_callbacks) &&
         isempty(jump_prob.jump_callback.discrete_callbacks) &&
-        isempty(jump_prob.constant_jumps) &&
         isempty(jump_prob.variable_jumps) &&
-        get_num_majumps(jump_prob.massaction_jump) == 0 &&
-        jump_prob.regular_jump !== nothing
+        (jump_prob.regular_jump === nothing ?
+         has_jumps && jump_prob.aggregator isa PureLeaping : !has_jumps)
 end
 
 function validate_pure_leaping_inputs(
@@ -333,12 +334,14 @@ function DiffEqBase.solve(jump_prob::JumpProblem, alg::SimpleTauLeaping;
         dt = error("dt is required for SimpleTauLeaping."),
         saveat = nothing, save_start = nothing, save_end = nothing)
     validate_pure_leaping_inputs(jump_prob, alg) ||
-        error("SimpleTauLeaping can only be used with PureLeaping JumpProblems with only RegularJumps.")
+        error("SimpleTauLeaping can only be used with PureLeaping JumpProblems with either a \
+        RegularJump, or MassActionJumps and ConstantRateJumps. VariableRateJumps and \
+        callbacks are not supported.")
 
     prob = jump_prob.prob
     _rng = resolve_rng(rng, seed)
 
-    rj = jump_prob.regular_jump
+    rj = leaping_jump(jump_prob.regular_jump, jump_prob)
     rate = rj.rate # rate function rate(out,u,p,t)
     numjumps = rj.numjumps # used for size information (# of jump processes)
     c = rj.c # matrix-free operator c(u_buffer, uprev, tprev, counts, p, mark)
@@ -519,15 +522,6 @@ function compute_tau(
     return max(tau, dtmin)
 end
 
-# Function to generate a mass action rate function
-function massaction_rate(maj, maj_rates, numjumps)
-    return (out, u, p, t) -> begin
-        for j in 1:numjumps
-            out[j] = evalrxrate(u, j, maj, maj_rates)
-        end
-    end
-end
-
 function simple_explicit_tau_leaping_loop!(
         prob, alg, u_current, u_new, t_current, t_end, p, rng,
         rate, c, nu, hor, max_hor, max_stoich, numjumps, epsilon,
@@ -613,11 +607,10 @@ function DiffEqBase.solve(jump_prob::JumpProblem, alg::SimpleExplicitTauLeaping;
 
     maj = jump_prob.massaction_jump
     numjumps = get_num_majumps(maj)
-    maj_rates = Vector{typeof(tspan[2])}(undef, numjumps)
-    fill_scaled_rates!(maj_rates, maj, prob.p)
     rj = jump_prob.regular_jump
-    # Extract rates
-    rate = rj !== nothing ? rj.rate : massaction_rate(maj, maj_rates, numjumps)
+    rate = rj !== nothing ? rj.rate :
+           leaping_rate(jump_prob.aggregator, maj, jump_prob.constant_jumps, prob.u0,
+        prob.p, tspan[1])
     c = rj !== nothing ? rj.c : nothing
     u0 = copy(prob.u0)
     p = prob.p
@@ -815,9 +808,8 @@ function DiffEqBase.solve(
 
     maj = jump_prob.massaction_jump
     numjumps = get_num_majumps(maj)
-    maj_rates = Vector{typeof(tspan[2])}(undef, numjumps)
-    fill_scaled_rates!(maj_rates, maj, prob.p)
-    rate = massaction_rate(maj, maj_rates, numjumps)
+    rate = leaping_rate(
+        jump_prob.aggregator, maj, jump_prob.constant_jumps, prob.u0, prob.p, tspan[1])
     u0 = copy(prob.u0)
     p = prob.p
 
@@ -1066,9 +1058,8 @@ function DiffEqBase.solve(
 
     maj = jump_prob.massaction_jump
     numjumps = get_num_majumps(maj)
-    maj_rates = Vector{typeof(tspan[2])}(undef, numjumps)
-    fill_scaled_rates!(maj_rates, maj, prob.p)
-    rate = massaction_rate(maj, maj_rates, numjumps)
+    rate = leaping_rate(
+        jump_prob.aggregator, maj, jump_prob.constant_jumps, prob.u0, prob.p, tspan[1])
     u0 = copy(prob.u0)
     p = prob.p
 
