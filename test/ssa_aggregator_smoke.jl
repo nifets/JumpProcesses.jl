@@ -57,8 +57,10 @@ function ssa_smoke_problem(aggregator, representation)
         integrator.u[2] -= 1
         nothing
     end
-    jumps = (ConstantRateJump(rate_ab, affect_ab!),
-        ConstantRateJump(rate_b_to_a, affect_b_to_a!))
+    jump_ab = representation === :mixed_constant ?
+              ConstantRateJump(rate_ab; net_stoch = net_stoch[1]) :
+              ConstantRateJump(rate_ab, affect_ab!)
+    jumps = (jump_ab, ConstantRateJump(rate_b_to_a, affect_b_to_a!))
     dep_graph = [[1, 2], [1, 2]]
     vartojumps_map = [[1], [2]]
     jumptovars_map = [[1, 2], [1, 2]]
@@ -77,6 +79,7 @@ end
         seeded(representation) = solve(ssa_smoke_problem(aggregator, representation),
             SSAStepper(); seed = 12345)
         @test seeded(:stoichiometric_constant).u == seeded(:constant).u
+        @test seeded(:mixed_constant).u == seeded(:constant).u
     end
 
     @testset "$(typeof(aggregator)): fixed mass action" for aggregator in (RSSA(), RSSACR())

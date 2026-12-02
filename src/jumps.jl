@@ -298,6 +298,28 @@ function check_constant_rate_jumps(crjs, u0)
     nothing
 end
 
+struct ConstantRateJumpAffects{T, S, A} <: AbstractVector{T}
+    stoichiometric_affects!::S
+    custom_affects!::A
+end
+
+function ConstantRateJumpAffects(stoichiometric_affects!, custom_affects!)
+    T = Union{eltype(stoichiometric_affects!), eltype(custom_affects!)}
+    ConstantRateJumpAffects{T, typeof(stoichiometric_affects!), typeof(custom_affects!)}(
+        stoichiometric_affects!, custom_affects!)
+end
+
+function Base.size(affects!::ConstantRateJumpAffects)
+    (length(affects!.stoichiometric_affects!) + length(affects!.custom_affects!),)
+end
+
+Base.@propagate_inbounds function Base.getindex(affects!::ConstantRateJumpAffects,
+        idx::Int)
+    num_stoich = length(affects!.stoichiometric_affects!)
+    idx <= num_stoich ? affects!.stoichiometric_affects![idx] :
+    affects!.custom_affects![idx - num_stoich]
+end
+
 hasbounds(c::ConstantRateJump) = hasbounds(c.bounds)
 haslrate(c::ConstantRateJump) = haslrate(c.bounds)
 hasurate(c::ConstantRateJump) = hasurate(c.bounds)
@@ -1210,7 +1232,13 @@ function get_jump_info_fwrappers(u, p, t, jumps)
 
     if (jumps !== nothing) && !isempty(jumps)
         rates = [RateWrapper(c.rate) for c in jumps]
-        affects! = Any[(x -> (c.affect!(x); nothing)) for c in jumps]
+        first_custom = findfirst(jump -> get_net_stoch(jump) === nothing, jumps)
+        num_stoich = first_custom === nothing ? length(jumps) : first_custom - 1
+        custom_affects! = Any[(x -> (c.affect!(x); nothing))
+                              for c in jumps[(num_stoich + 1):end]]
+        affects! = num_stoich == 0 ? custom_affects! :
+                   ConstantRateJumpAffects([c.affect! for c in jumps[1:num_stoich]],
+            custom_affects!)
     else
         rates = Vector{RateWrapper}()
         affects! = Any[]

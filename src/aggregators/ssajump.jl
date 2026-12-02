@@ -67,12 +67,19 @@ end
 
 @inline function concretize_affects!(p::AbstractSSAJumpAggregator,
         ::I) where {I <: SciMLBase.DEIntegrator}
-    if (p.affects! isa Vector) &&
-       !(p.affects! isa Vector{FunctionWrappers.FunctionWrapper{Nothing, Tuple{I}}})
-        AffectWrapper = FunctionWrappers.FunctionWrapper{Nothing, Tuple{I}}
-        p.affects! = AffectWrapper[makewrapper(AffectWrapper, aff) for aff in p.affects!]
-    end
+    p.affects! = concretize_affects(p.affects!, I)
     nothing
+end
+
+concretize_affects(affects!, ::Type) = affects!
+function concretize_affects(affects!::Vector, ::Type{I}) where {I}
+    AffectWrapper = FunctionWrappers.FunctionWrapper{Nothing, Tuple{I}}
+    affects! isa Vector{AffectWrapper} && return affects!
+    AffectWrapper[makewrapper(AffectWrapper, aff) for aff in affects!]
+end
+function concretize_affects(affects!::ConstantRateJumpAffects, ::Type{I}) where {I}
+    ConstantRateJumpAffects(affects!.stoichiometric_affects!,
+        concretize_affects(affects!.custom_affects!, I))
 end
 
 @inline function concretize_affects!(p::AbstractSSAJumpAggregator{T, S, F1, F2},
@@ -122,10 +129,11 @@ end
 # executing jump at the next jump time
 function (p::AbstractSSAJumpAggregator)(integrator::I) where {I <: SciMLBase.DEIntegrator}
     affects! = p.affects!
-    if affects! isa Vector{FunctionWrappers.FunctionWrapper{Nothing, Tuple{I}}}
+    if affects! isa Union{Vector{FunctionWrappers.FunctionWrapper{Nothing, Tuple{I}}},
+        ConstantRateJumpAffects}
         execute_tied_jumps!(p, integrator, affects!)
     else
-        error("Error, invalid affects! type. Expected a vector of function wrappers and got $(typeof(affects!))")
+        error("Error, invalid affects! type. Expected a vector of affects wrapped for the integrator type, got $(typeof(affects!))")
     end
     nothing
 end
